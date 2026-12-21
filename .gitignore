@@ -9,7 +9,8 @@ build/
 app/build/
 tools/
 *.apk
-!apk/*.apk   # 例外：apk/ 目录下用于发布的安装包
+# 例外：apk/ 目录下用于发布的安装包
+!apk/*.apk
 
 # IDE / 系统
 .idea/
