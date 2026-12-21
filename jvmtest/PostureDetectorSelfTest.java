@@ -297,6 +297,108 @@ public final class PostureDetectorSelfTest {
                             + " tilt=" + r.d.getTiltDeg());
         }
 
+        // ---------- v1.4 新增：平放噪声 / 躺姿 / 退出角自由 ----------
+
+        // ⑮ 平放桌面 + 真实传感器级噪声：旧实现 stationary 恒 false 导致不屏蔽，新实现仍静默
+        {
+            Rig r = new Rig(null);
+            java.util.Random rnd = new java.util.Random(21);
+            long end = r.ts + 10000;
+            while (r.ts < end) {
+                r.ts += 50;
+                float gx = (float) (0.15 * (rnd.nextDouble() - 0.5));
+                float gy = (float) (0.15 * (rnd.nextDouble() - 0.5));
+                r.d.onSample(gx, gy, 9.8f, true, r.ts);
+            }
+            check(r.c.enter == 0 && r.d.getState() == PostureDetector.State.NORMAL
+                            && r.c.lastFlatStill,
+                    "⑮ 平放桌面带噪声仍静默",
+                    "enter=" + r.c.enter + " flatStill=" + r.c.lastFlatStill
+                            + " stationary=" + r.c.lastStationary
+                            + " tilt=" + r.d.getTiltDeg());
+        }
+
+        // ⑯ 「平放不提醒角度」调低后生效：70° 稳住也按平放静默
+        {
+            PostureDetector.Config cfg = new PostureDetector.Config();
+            cfg.flatDeg = 65;
+            Rig r = new Rig(cfg);
+            double[] g = tiltVector(70, 0);
+            r.feed(g[0], g[1], g[2], 6000);
+            check(r.c.enter == 0 && r.c.lastFlatStill
+                            && r.d.getState() == PostureDetector.State.NORMAL,
+                    "⑯ 调低平放角度后 70° 静默",
+                    "enter=" + r.c.enter + " flatStill=" + r.c.lastFlatStill
+                            + " tilt=" + r.d.getTiltDeg());
+        }
+
+        // ⑰ 仰躺看手机（竖屏、屏幕朝下）：倾角 55° 也不判低头
+        {
+            Rig r = new Rig(null);
+            r.feed(0.5, 5.5, -8.0, 6000);
+            check(r.c.enter == 0 && r.d.getState() == PostureDetector.State.NORMAL
+                            && r.d.isLyingDown(),
+                    "⑰ 躺姿竖屏看手机不判低头",
+                    "enter=" + r.c.enter + " state=" + r.d.getState()
+                            + " lying=" + r.d.isLyingDown()
+                            + " tilt=" + r.d.getTiltDeg());
+        }
+
+        // ⑱ 仰躺看手机（横屏、屏幕朝下）：同样不判低头
+        {
+            Rig r = new Rig(null);
+            r.rotation(90);
+            r.feed(5.5, 0.5, -8.0, 6000);
+            check(r.c.enter == 0 && r.d.getState() == PostureDetector.State.NORMAL
+                            && r.d.isLyingDown(),
+                    "⑱ 躺姿横屏看手机不判低头",
+                    "enter=" + r.c.enter + " state=" + r.d.getState()
+                            + " lying=" + r.d.isLyingDown()
+                            + " tilt=" + r.d.getTiltDeg());
+        }
+
+        // ⑲ 「抬到哪算改好了」可大于进入角（不再被强制压低），仍能正常进入并退出
+        {
+            PostureDetector.Config cfg = new PostureDetector.Config();
+            cfg.enterDeg = 40;
+            cfg.exitDeg = 80;
+            Rig r = new Rig(cfg);
+            double[] g = tiltVector(60, 0);
+            r.feed(g[0], g[1], g[2], 5000);
+            check(r.c.enter == 1 && r.c.exit == 1,
+                    "⑲ 退出角 80° 大于进入角 40° 仍可进入并退出",
+                    "enter=" + r.c.enter + " exit=" + r.c.exit
+                            + " state=" + r.d.getState());
+        }
+
+        // ---------- v1.5 新增：拍照时抑制提醒 ----------
+
+        // ⑳ 相机占用期间 55° 低头不提醒；相机释放后恢复判定
+        {
+            Rig r = new Rig(null);
+            r.d.setExternalSuppressed(true);
+            double[] g = tiltVector(55, 0);
+            r.feed(g[0], g[1], g[2], 6000);
+            boolean quiet = r.c.enter == 0 && r.d.getState() == PostureDetector.State.NORMAL;
+            r.d.setExternalSuppressed(false);
+            r.feed(g[0], g[1], g[2], 5000);
+            check(quiet && r.c.enter == 1 && r.d.getState() == PostureDetector.State.LOW_HEAD,
+                    "⑳ 拍照占用期间不提醒，释放后恢复",
+                    "quiet=" + quiet + " enter=" + r.c.enter + " state=" + r.d.getState());
+        }
+
+        // ㉑ reset() 不清空外部抑制：切方向/改参数后仍保持拍照静默
+        {
+            Rig r = new Rig(null);
+            r.d.setExternalSuppressed(true);
+            r.d.reset();
+            double[] g = tiltVector(55, Math.PI / 2);
+            r.feed(g[0], g[1], g[2], 6000);
+            check(r.c.enter == 0 && r.d.getState() == PostureDetector.State.NORMAL,
+                    "㉑ reset 后拍照抑制仍生效",
+                    "enter=" + r.c.enter + " state=" + r.d.getState());
+        }
+
         System.out.println("=== 结果: PASS=" + pass + " FAIL=" + fail + " ===");
         if (fail > 0) System.exit(1);
     }

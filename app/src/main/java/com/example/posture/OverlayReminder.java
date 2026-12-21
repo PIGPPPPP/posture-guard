@@ -32,6 +32,8 @@ public final class OverlayReminder {
     private TextView textView;
     private WindowManager.LayoutParams lp;
     private boolean hiding;
+    /** 隐藏序号：把「淡出结束→延迟移除」与新的 show()/hide() 区分开，避免旧回调删掉新窗口。 */
+    private int hideSeq;
 
     public OverlayReminder(Context ctx) {
         this.ctx = ctx;
@@ -55,13 +57,21 @@ public final class OverlayReminder {
         d.setAlpha(prefs.getOverlayBgAlpha());
         d.setCornerRadius(dp(ctx, prefs.getOverlayRadiusDp()));
         v.setBackground(d);
+        float scale = scaleOf(prefs);
+        int pad = (int) (ctx.getResources().getDimensionPixelSize(R.dimen.overlay_pad) * scale + 0.5f);
+        v.setPadding(pad, pad, pad, pad);
         TextView tv = v.findViewById(R.id.overlay_text);
         if (tv != null) {
             tv.setText(prefs.getOverlayText());
             tv.setTextColor(textColorFor(bg));
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, prefs.getOverlayTextSizeSp());
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, prefs.getOverlayTextSizeSp() * scale);
         }
         return v;
+    }
+
+    /** 占屏缩放：100% = 1.0；MainActivity 的滑杆限制在 50%~400%。 */
+    private static float scaleOf(Prefs prefs) {
+        return Math.max(0.5f, Math.min(4f, prefs.getOverlayScalePct() / 100f));
     }
 
     /** 亮底配近黑墨字，其余配白字；避免用户选到米白后看不清。 */
@@ -74,12 +84,20 @@ public final class OverlayReminder {
     public void show(String text) {
         if (!canDraw(ctx)) return;   // 自动降级：由 NotifyHelper 的横幅兜底
         hiding = false;
+        hideSeq++;
         if (view != null) {
-            // 淡出途中又被触发：取消退出动画，立刻恢复可见并套用最新样式
+            // 淡出途中又被触发：取消退出动画，恢复可见并套用最新样式。
+            // 若当前已经淡到一半，从当前透明度平滑淡回来，避免瞬间跳回全亮造成「闪一下」。
             view.animate().cancel();
-            view.setAlpha(1f);
+            view.setVisibility(View.VISIBLE);
             view.setTranslationY(0f);
             applyStyle(text);
+            if (motionScale > 0.01f && view.getAlpha() < 1f) {
+                view.animate().alpha(1f).setDuration(140)
+                        .setInterpolator(new PathInterpolator(0.16f, 1f, 0.3f, 1f)).start();
+            } else {
+                view.setAlpha(1f);
+            }
             return;
         }
         try {
@@ -87,6 +105,11 @@ public final class OverlayReminder {
             textView = view.findViewById(R.id.overlay_text);
             if (text != null && textView != null) textView.setText(text);
             lp = buildLayoutParams();
+            // 先置为全透明再挂窗口：避免个别 ROM 在第一帧先把窗口以不透明画出来
+            if (motionScale > 0.01f) {
+                view.setAlpha(0f);
+                view.setTranslationY(-dp(ctx, 8));
+            }
             wm.addView(view, lp);
             fadeIn();
         } catch (Exception e) {
@@ -127,10 +150,13 @@ public final class OverlayReminder {
         d.setAlpha(prefs.getOverlayBgAlpha());
         d.setCornerRadius(dp(ctx, prefs.getOverlayRadiusDp()));
         view.setBackground(d);
+        float scale = scaleOf(prefs);
+        int pad = (int) (ctx.getResources().getDimensionPixelSize(R.dimen.overlay_pad) * scale + 0.5f);
+        view.setPadding(pad, pad, pad, pad);
         if (textView != null) {
             textView.setText(text != null ? text : prefs.getOverlayText());
             textView.setTextColor(textColorFor(bg));
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, prefs.getOverlayTextSizeSp());
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, prefs.getOverlayTextSizeSp() * scale);
         }
         applySizeTo(lp);
         try {
@@ -147,9 +173,10 @@ public final class OverlayReminder {
     public void hide() {
         if (view == null || hiding) return;   // 幂等，避免重复淡出
         hiding = true;
+        final int seq = ++hideSeq;
         final View v = view;
         if (motionScale <= 0.01f) {
-            removeNow(v);
+            finishHide(v, seq);
             return;
         }
         v.animate().cancel();
@@ -157,14 +184,28 @@ public final class OverlayReminder {
                 .setDuration(180)
                 .setInterpolator(new PathInterpolator(0.16f, 1f, 0.3f, 1f))
                 .withEndAction(() -> {
-                    if (hiding) removeNow(v);   // show() 会置 hiding=false，取消这次移除
+                    if (hiding && seq == hideSeq && v == view) finishHide(v, seq);
                 })
                 .start();
+    }
+
+    /**
+     * 隐藏收尾：先真正置为 INVISIBLE 并等几帧让合成器提交「全透明」画面，再 removeView。
+     * 部分 ROM（如 vivo OriginOS）在 alpha 动画结束的同一帧调用 removeView 时会闪回旧帧；
+     * 多等 48ms 肉眼无感，但能让所有安卓机都用同一套稳妥的移除时序。
+     */
+    private void finishHide(final View v, final int seq) {
+        v.setAlpha(0f);
+        v.setVisibility(View.INVISIBLE);
+        v.postDelayed(() -> {
+            if (hiding && seq == hideSeq && v == view) removeNow(v);
+        }, 48L);
     }
 
     /** onDestroy 兜底：先 cancel 再同步 removeView，不依赖异步回调。 */
     public void destroy() {
         if (view == null) return;
+        hideSeq++;
         view.animate().cancel();
         hiding = true;
         removeNow(view);

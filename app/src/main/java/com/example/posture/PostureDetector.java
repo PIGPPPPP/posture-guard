@@ -60,6 +60,9 @@ public final class PostureDetector {
     private double stillScore;
     private boolean stationary;
     private boolean flatStill;
+    private boolean lyingDown;
+    private boolean externalSuppressed;
+    private long flatSince;
 
     // 设备物理朝向（绕 Z 轴的 0/90/180/270），由调用方以原始数值注入；默认竖屏
     private int rotationDeg = 0;
@@ -74,6 +77,11 @@ public final class PostureDetector {
     public double getTiltDeg() { return tiltDeg; }
     public boolean isStationary() { return stationary; }
     public boolean isFlatStill() { return flatStill; }
+    /** 躺姿看手机（屏幕朝下、手机举在脸上方）：竖屏横屏都适用，不判定低头。 */
+    public boolean isLyingDown() { return lyingDown; }
+    /** 外部场景抑制（如系统相机占用中）；不随 reset() 清空，由调用方显式开关。 */
+    public void setExternalSuppressed(boolean suppressed) { externalSuppressed = suppressed; }
+    public boolean isExternalSuppressed() { return externalSuppressed; }
     public double getStillScore() { return stillScore; }
 
     /**
@@ -148,12 +156,25 @@ public final class PostureDetector {
                 && firstTs != Long.MAX_VALUE
                 && (ts - firstTs) >= cfg.minObserveMs
                 && score < cfg.stillDelta;
-        // 近水平 + 几乎不动 = 平放桌面；手稳低头（倾角多在 40~70°）不会被屏蔽
-        flatStill = cfg.flatStillSuppression && stationary && tiltDeg >= cfg.flatDeg;
+
+        // 躺姿看手机：屏幕朝向自己（设备 -Z 朝向重力方向），重力主要压在 -Z 轴上。
+        // 仰躺把手机举在脸上方时 |gz|/n→1，竖屏、横屏都成立；坐/站低头时 gz 为正，不会命中。
+        lyingDown = nz <= -0.35;
+        // 平放静默改为「倾角持续达标」计时：旧实现依赖噪声累计量 stationary，
+        // 真实重力传感器噪声大时它永远为 false，导致把「平放桌面算不算」调到多低都没用。
+        if (cfg.flatStillSuppression && tiltDeg >= cfg.flatDeg) {
+            if (flatSince == 0) flatSince = ts;
+            flatStill = (ts - flatSince) >= cfg.minObserveMs;
+        } else {
+            flatSince = 0;
+            flatStill = false;
+        }
+        // 平放桌面与躺姿看手机都不参与低头判定；手稳低头（倾角多在 40~70°）不会被屏蔽
+        boolean suppressed = flatStill || lyingDown || externalSuppressed;
 
         switch (state) {
             case NORMAL:
-                if (flatStill) break;
+                if (suppressed) break;
                 if (tiltDeg >= cfg.enterDeg) {
                     state = State.ENTERING;
                     t0 = ts;
@@ -161,7 +182,7 @@ public final class PostureDetector {
                 break;
             case ENTERING:
                 // 一旦低于进入阈值就取消并重新计时，临界抖动因此不会累积满去抖时长
-                if (flatStill || tiltDeg < cfg.enterDeg) {
+                if (suppressed || tiltDeg < cfg.enterDeg) {
                     state = State.NORMAL;
                 } else if (ts - t0 >= cfg.enterHoldMs) {
                     state = State.LOW_HEAD;
@@ -170,7 +191,7 @@ public final class PostureDetector {
                 }
                 break;
             case LOW_HEAD:
-                if (flatStill) {
+                if (suppressed) {
                     state = State.NORMAL;
                     fireExit();
                 } else if (tiltDeg <= cfg.exitDeg) {
@@ -179,10 +200,12 @@ public final class PostureDetector {
                 }
                 break;
             case RECOVERING:
-                if (flatStill) {
+                if (suppressed) {
                     state = State.NORMAL;
                     fireExit();
-                } else if (tiltDeg >= cfg.enterDeg) {
+                } else if (tiltDeg >= cfg.enterDeg && tiltDeg > cfg.exitDeg) {
+                    // 退出角不再强制小于进入角：只有倾角重新高过退出角才回到低头，
+                    // 否则按 recover 计时正常退出（避免 exitDeg >= enterDeg 时状态反复抖动）
                     state = State.LOW_HEAD;
                 } else if (ts - t0 >= cfg.exitHoldMs) {
                     state = State.NORMAL;
@@ -225,5 +248,7 @@ public final class PostureDetector {
         stillScore = 0;
         stationary = false;
         flatStill = false;
+        lyingDown = false;
+        flatSince = 0;
     }
 }

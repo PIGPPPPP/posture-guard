@@ -3,7 +3,7 @@
   v4 三页结构：
   ① 守护页 = 深色仪式舞台（巨型主开关 + 每日一句）+ 提醒方式开关
   ② 提醒页 = 悬浮条外观编辑与实时预览
-  ③ 调校页 = 常用 / 专家滑杆
+  ③ 设置页 = 一级分类菜单（姿态判定 / 提醒与暂停 / 监测与通知）
   底部固定三 tab。三页用 visibility 切换，不引入 Fragment / 第三方依赖。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -329,7 +329,7 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- ========== 第 3 页：调校（常用 / 专家） ========== -->
+        <!-- ========== 第 3 页：设置（多级菜单） ========== -->
         <ScrollView
             android:id="@+id/page_tune"
             android:layout_width="match_parent"
@@ -350,7 +350,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:letterSpacing="0.08"
-                    android:text="调校"
+                    android:text="设置"
                     android:textColor="@color/text_sub"
                     android:textSize="@dimen/text_micro"
                     android:textStyle="bold" />
@@ -359,7 +359,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_2"
-                    android:text="松手就生效，不确定就别动"
+                    android:text="按你的习惯调整"
                     android:textColor="@color/text_main"
                     android:textSize="@dimen/text_title"
                     android:textStyle="bold" />

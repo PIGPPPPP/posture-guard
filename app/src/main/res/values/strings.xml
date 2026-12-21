@@ -19,7 +19,7 @@
     <string name="group_expert">专家选项</string>
     <string name="group_common_hint">往左拖更灵敏，往右拖更迟钝。松手就生效，不确定就别动。</string>
     <string name="group_advanced_hint">这些一般不用改。每项都标了默认值，长按标题可以把这一项恢复默认。</string>
-    <string name="group_appearance_hint">低头时盖在屏幕上的那一条。改完下面立刻能看到样子，宽度和位置只影响它，不影响通知。</string>
+    <string name="group_appearance_hint">低头时屏幕顶部的提示条，改完立刻预览。</string>
 
     <string name="overlay_text_hint">写一句提醒自己的话</string>
     <string name="preset_default">默认</string>
@@ -55,7 +55,7 @@
     <!-- v3.1 三页导航 + 仪式页文案 -->
     <string name="tab_guard">守护</string>
     <string name="tab_remind">提醒</string>
-    <string name="tab_tune">调校</string>
+    <string name="tab_tune">设置</string>
     <string name="ritual_eyebrow">每天，把自己抬起来一次</string>
     <string name="ritual_title">抬举</string>
     <string name="ritual_hint_on">轻触圆环 · 收起守护</string>

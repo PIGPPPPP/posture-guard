@@ -41,68 +41,75 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 主界面 v4：三页结构（守护 / 提醒 / 调校）+ 底部导航。
+ * 主界面 v5：三页结构（守护 / 提醒 / 设置）+ 底部导航；设置页为多级菜单。
  * 第一页是深色仪式舞台：巨型主开关 + 每日一句，把「开启守护」变成每天的一次郑重动作。
  * 保留 v3 的全部能力：可折叠分组、拖动条白话描述、松手即生效、外观实时预览。
  */
 public final class MainActivity extends Activity implements PostureService.UiListener {
 
     private static final int REQ_NOTIFICATION = 101;
-    private static final int N = 18;          // 13 个算法参数 + 5 个悬浮条外观参数
+    private static final int N = 19;          // 13 个算法参数 + 6 个悬浮条外观参数（部分内部参数不再出现在界面）
 
-    // 索引沿用 v2 顺序，减少改动面；13~17 为 v3 新增外观项
+    // 索引沿用 v2 顺序，减少改动面；13~17 为 v3 外观项，18 为占屏缩放
     private static final int I_ENTER_DEG = 0, I_EXIT_DEG = 1, I_ENTER_HOLD = 2,
             I_FLAT_DEG = 3, I_STILL_DELTA = 4, I_EXIT_HOLD = 5,
             I_STILL_WINDOW = 6, I_STILL_OBSERVE = 7, I_MIN_OBSERVE = 8,
             I_LP_ALPHA = 9, I_REPEAT_INTERVAL = 10, I_VIBRATE_MS = 11,
             I_PAUSE_MIN = 12;
     private static final int I_OV_WIDTH = 13, I_OV_Y = 14, I_OV_ALPHA = 15,
-            I_OV_RADIUS = 16, I_OV_TEXT_SP = 17;
+            I_OV_RADIUS = 16, I_OV_TEXT_SP = 17, I_OV_SCALE = 18;
 
-    private static final int GRP_COMMON = 0, GRP_EXPERT = 1, GRP_APPEARANCE = 2;
+    /** 设置页多级菜单：一级分类 → 二级滑杆 / 开关。 */
+    private static final int[] PAGE_POSTURE = {I_ENTER_DEG, I_EXIT_DEG, I_ENTER_HOLD, I_FLAT_DEG};
+    private static final int[] PAGE_REMIND = {I_REPEAT_INTERVAL, I_VIBRATE_MS, I_PAUSE_MIN};
+    private static final int[] APPEARANCE_SLIDERS = {
+            I_OV_WIDTH, I_OV_Y, I_OV_ALPHA, I_OV_RADIUS, I_OV_TEXT_SP, I_OV_SCALE
+    };
+    private static final String[] TUNE_PAGE_TITLES = {"姿态判定", "提醒与暂停", "监测与通知"};
+    private static final String[] TUNE_PAGE_DESCS = {
+            "低头角度、恢复角度、确认时长",
+            "重复提醒、震动时长、暂停时长",
+            "锁屏监测、平放静默、通知按钮"
+    };
 
     /** 白话标题：不出现「去抖 / 低通滤波系数 / 静置观察窗」等术语。 */
     private static final String[] SEEK_TITLES = {
-            "多大角度算低头", "抬到哪算改好了", "低头多久才提醒", "平放桌面算不算",
+            "多大角度算低头", "抬到哪算改好了", "低头多久才提醒", "平放不提醒角度",
             "多小的晃动算没动", "抬起来多久算数", "记多久的动静", "要安静观察多久",
-            "至少看多久", "传感器不稳时多平滑", "一直低头多久再提醒", "震一下有多长",
-            "暂停歇多久", "横幅宽度", "离屏幕顶端多远", "底色深浅", "圆角大小", "字有多大"
+            "至少看多久", "传感器不稳时多平滑", "一直低头多久再提醒", "震动多久",
+            "暂停多久", "横幅宽度", "离屏幕顶端多远", "底色深浅", "圆角大小", "字有多大",
+            "占屏大小"
     };
     private static final String[] SEEK_DESCS = {
-            "手机压得越低越容易提醒；往左更灵敏，往右更迟钝",
-            "抬回这个角度以下，提醒就消失；要比「多大角度算低头」小",
-            "不小心低一下不算，要一直低着才提醒",
-            "手机平放桌上、几乎不动时不提醒",
-            "数字越小越「较真」，一点点晃也当你在动；一般不用改",
-            "抬起来要稳住一会儿，提醒才真的撤掉",
-            "判断「手机没动」时，往回看多长时间",
-            "手机完全不动要持续多久，才算真的放着没用",
-            "再短也得盯这么久才下结论",
-            "只有手机没有重力传感器时才用得上；一般不用改",
-            "一直没抬起来，隔一阵子再轻轻提醒一次",
-            "提醒时手机轻轻震动多久",
-            "点一次「暂停」，歇这么久再继续看着",
-            "横幅占屏幕多宽，拖到最右是铺满",
-            "数字越大越靠下；只改上下，不开放左右",
-            "数字越大越不透明，字会自动换成看得清的颜色",
-            "数字越大，四个角越圆",
-            "数字越大，字越大"
+            "倾斜超过这个角度就算低头",
+            "抬回到这个角度以下，提醒就消失",
+            "持续低头超过这个时间才提醒",
+            "接近这个角度并放稳片刻，就不判定低头",
+            "越小越敏感（内部参数）",
+            "抬起后保持多久才撤掉提醒",
+            "判断静止时回看的时间",
+            "静止观察窗时长",
+            "最短观察时长",
+            "无重力传感器时的平滑系数",
+            "一直低头时，隔多久再提醒一次",
+            "每次提醒的震动时长",
+            "点暂停后，多久自动恢复",
+            "悬浮条占屏幕的宽度，最右为铺满",
+            "数字越大，悬浮条越靠下",
+            "数字越大越不透明",
+            "数字越大，四角越圆",
+            "数字越大，字越大",
+            "整体放大悬浮条，100% 为默认"
     };
     /** 每项默认值，用于「长按标题恢复默认」与说明里的「（默认 X）」。 */
     private static final double[] SEEK_DEFAULTS = {
             40, 30, 3000, 78, 0.06, 1000, 8000, 1500, 800, 0.85, 30000, 120, 15,
-            100, 28, 90, 20, 15
+            100, 28, 90, 20, 15, 100
     };
     /** 每根拖动条的整数进度上限；valueOf 把进度映射回真实值（底层仍存 v2 的量纲与键名）。 */
     private static final int[] SEEK_MAX_P = {
-            75, 75, 195, 30, 999, 98, 56, 97, 49, 49, 119, 98, 119,
-            10, 30, 40, 14, 10
-    };
-    private static final int[] SEEK_GROUP = {
-            GRP_COMMON, GRP_EXPERT, GRP_COMMON, GRP_COMMON, GRP_EXPERT, GRP_EXPERT,
-            GRP_EXPERT, GRP_EXPERT, GRP_EXPERT, GRP_EXPERT, GRP_COMMON, GRP_COMMON,
-            GRP_COMMON, GRP_APPEARANCE, GRP_APPEARANCE, GRP_APPEARANCE,
-            GRP_APPEARANCE, GRP_APPEARANCE
+            75, 90, 195, 30, 999, 98, 56, 97, 49, 49, 119, 98, 119,
+            10, 30, 40, 14, 10, 35
     };
 
     private static final int[] SWATCH_COLORS = {
@@ -122,6 +129,9 @@ public final class MainActivity extends Activity implements PostureService.UiLis
     private View tipBar, tipBody, tipHead;
     private boolean tipOpen;
     private LinearLayout settingsGuard, settingsRemind, settingsTune;
+    private LinearLayout tuneMenu;
+    private final LinearLayout[] tunePages = new LinearLayout[3];
+    private int tunePageIndex = -1;
     private Button btnPause;
 
     // v4 仪式舞台与三页导航
@@ -397,73 +407,104 @@ public final class MainActivity extends Activity implements PostureService.UiLis
         settingsRemind.removeAllViews();
         settingsTune.removeAllViews();
 
-        // —— 守护页：状态总开关 + 提醒方式 + 监测范围 ——
-        // 主开关已移到仪式舞台，这里只保留一条常驻通知说明，避免两个总开关打架
+        // —— 守护页：状态说明 + 提醒方式开关（其余设置收进「设置」页） ——
         LinearLayout g1 = addGroup(settingsGuard, getString(R.string.group_status), false);
         addNoteRow(g1, getString(R.string.ongoing_not_closable));
 
         LinearLayout g2 = addGroup(settingsGuard, getString(R.string.group_remind), false);
-        addSwitchRow(g2, "顶部悬浮条提醒",
-                "低头时在屏幕顶部显示提示条，需「显示悬浮窗」权限；未授权会自动降级。",
+        addSwitchRow(g2, "顶部悬浮条", "低头时在屏幕顶部显示提示条（需悬浮窗权限）",
                 prefs.isOverlayEnabled(), (b, c) -> {
                     prefs.setOverlayEnabled(c);
                     onSettingChanged(false);
                 });
-        addSwitchRow(g2, "通知横幅提醒", "低头时发一条高优先级通知横幅。",
+        addSwitchRow(g2, "通知横幅", "低头时发一条高优先级通知",
                 prefs.isBannerEnabled(), (b, c) -> {
                     prefs.setBannerEnabled(c);
                     onSettingChanged(false);
                 });
-        addSwitchRow(g2, "提醒提示音", "在「有声 / 静音」两条通知渠道间切换，使用系统默认提示音。",
+        addSwitchRow(g2, "提示音", "使用系统默认提示音",
                 prefs.isSoundEnabled(), (b, c) -> {
                     prefs.setSoundEnabled(c);
                     onSettingChanged(false);
                 });
-        addSwitchRow(g2, "提醒时震动", "低头与重复提醒时短震一次，时长见「常用调节」。",
+        addSwitchRow(g2, "震动", "低头与重复提醒时短震一次",
                 prefs.isVibrateEnabled(), (b, c) -> {
                     prefs.setVibrateEnabled(c);
                     onSettingChanged(false);
                 });
-        addSwitchRow(g2, "持续低头重复提醒", "一直低头时按间隔重复提醒，间隔见「常用调节」。",
+        addSwitchRow(g2, "持续低头重复提醒", "一直低头时按间隔重复提醒",
                 prefs.isRepeatEnabled(), (b, c) -> {
                     prefs.setRepeatEnabled(c);
                     onSettingChanged(false);
                 });
-        addNoteRow(g2, "若把所有提醒通道都关掉，低头时将不会有任何提示。");
+        addNoteRow(g2, "把以上提醒全部关掉后，低头时不会收到任何提示。");
 
-        LinearLayout g5 = addGroup(settingsGuard, getString(R.string.group_scope), true);
-        addSwitchRow(g5, "锁屏时仍继续监测",
-                "屏幕亮着但未解锁时也采样；熄屏始终不监测，不加唤醒锁、不额外耗电。",
+        // —— 提醒页：悬浮条外观 + 外观滑杆 + 实时预览 ——
+        LinearLayout g3 = addGroup(settingsRemind, getString(R.string.group_appearance), false);
+        addNoteRow(g3, getString(R.string.group_appearance_hint));
+        buildAppearanceRows(g3);
+        for (int i : APPEARANCE_SLIDERS) addSeekRow(g3, i);
+        View preview = getLayoutInflater().inflate(R.layout.item_overlay_preview, g3, false);
+        previewHost = preview.findViewById(R.id.preview_host);
+        g3.addView(preview);
+
+        // —— 设置页：一级分类菜单 + 三个二级页面 ——
+        tuneMenu = new LinearLayout(this);
+        tuneMenu.setOrientation(LinearLayout.VERTICAL);
+        settingsTune.addView(tuneMenu);
+        for (int k = 0; k < 3; k++) {
+            tunePages[k] = newTunePage();
+            settingsTune.addView(tunePages[k]);
+        }
+
+        // 二级页 1：姿态判定
+        LinearLayout b0 = tunePages[0];
+        addTuneHeader(b0, TUNE_PAGE_TITLES[0]);
+        addNoteRow(b0, "松手就生效；长按标题可恢复默认。");
+        for (int i : PAGE_POSTURE) addSeekRow(b0, i);
+
+        // 二级页 2：提醒与暂停
+        LinearLayout b1 = tunePages[1];
+        addTuneHeader(b1, TUNE_PAGE_TITLES[1]);
+        addNoteRow(b1, "控制提醒频率与停歇时长；松手就生效。");
+        for (int i : PAGE_REMIND) addSeekRow(b1, i);
+
+        // 二级页 3：监测与通知（原守护页的监测范围开关）
+        LinearLayout b2 = tunePages[2];
+        addTuneHeader(b2, TUNE_PAGE_TITLES[2]);
+        addNoteRow(b2, "后台守护与常驻通知相关选项。");
+        addSwitchRow(b2, "锁屏时仍继续监测",
+                "亮屏未解锁时也采样；熄屏不监测",
                 prefs.isMonitorWhenLocked(), (b, c) -> {
                     prefs.setMonitorWhenLocked(c);
                     onSettingChanged(true);
                 });
-        addSwitchRow(g5, "手机平放桌面时静默", "近水平且几乎不动时不误报低头。",
+        addSwitchRow(b2, "手机平放桌面时静默", "接近水平并放稳后不判定低头",
                 prefs.isFlatStillSuppression(), (b, c) -> {
                     prefs.setFlatStillSuppression(c);
                     onSettingChanged(true);
                 });
-        addSwitchRow(g5, "开机自动启动守护", "手机重启后自动拉起前台服务，仍受小米自启动开关制约。",
+        addSwitchRow(b2, "开机自动启动守护", "手机重启后自动拉起守护服务",
                 prefs.isBootStartEnabled(), (b, c) -> {
                     prefs.setBootStartEnabled(c);
                     onSettingChanged(false);
                 });
-        addSwitchRow(g5, "主界面显示「暂停」按钮", "关掉后仍可用常驻通知上的暂停按钮。",
+        addSwitchRow(b2, "主界面显示「暂停」按钮", "关掉后仍可用常驻通知上的暂停按钮",
                 prefs.isPauseButtonEnabled(), (b, c) -> {
                     prefs.setPauseButtonEnabled(c);
                     applyEntryVisibility();
                 });
-        addSwitchRow(g5, "常驻通知显示「暂停/恢复」按钮", "只控制通知上那一个按钮，不影响通知本身。",
+        addSwitchRow(b2, "常驻通知显示「暂停/恢复」按钮", "只控制通知上这一个按钮",
                 prefs.isOngoingPauseAction(), (b, c) -> {
                     prefs.setOngoingPauseAction(c);
                     onSettingChanged(true);
                 });
-        addSwitchRow(g5, "常驻通知显示「设置向导」按钮", "不影响点击通知本身进入向导。",
+        addSwitchRow(b2, "常驻通知显示「设置向导」按钮", "不影响点击通知进入向导",
                 prefs.isOngoingGuideAction(), (b, c) -> {
                     prefs.setOngoingGuideAction(c);
                     onSettingChanged(true);
                 });
-        addSwitchRow(g5, "常驻通知显示详细状态文案", "关掉后常驻通知只显示精简标题。",
+        addSwitchRow(b2, "常驻通知显示详细状态", "关掉后只显示精简标题",
                 prefs.isOngoingTextDetail(), (b, c) -> {
                     prefs.setOngoingTextDetail(c);
                     onSettingChanged(true);
@@ -479,35 +520,86 @@ public final class MainActivity extends Activity implements PostureService.UiLis
                     Toast.LENGTH_SHORT).show();
             refreshUi();
         });
-        g5.addView(btnPause);
+        b2.addView(btnPause);
 
-        // —— 提醒页：悬浮条外观 + 5 项外观滑杆 + 实时预览 ——
-        LinearLayout g3 = addGroup(settingsRemind, getString(R.string.group_appearance), false);
-        addNoteRow(g3, getString(R.string.group_appearance_hint));
-        buildAppearanceRows(g3);
-        for (int i = 0; i < N; i++) {
-            if (SEEK_GROUP[i] == GRP_APPEARANCE) addSeekRow(g3, i);
+        // 一级菜单
+        for (int k = 0; k < 3; k++) {
+            addTuneMenuRow(tuneMenu, TUNE_PAGE_TITLES[k], TUNE_PAGE_DESCS[k], k);
         }
-        View preview = getLayoutInflater().inflate(R.layout.item_overlay_preview, g3, false);
-        previewHost = preview.findViewById(R.id.preview_host);
-        g3.addView(preview);
-
-        // —— 调校页：常用 + 专家滑杆 ——
-        LinearLayout g4 = addGroup(settingsTune, getString(R.string.group_common), false);
-        addNoteRow(g4, getString(R.string.group_common_hint));
-        for (int i = 0; i < N; i++) {
-            if (SEEK_GROUP[i] == GRP_COMMON) addSeekRow(g4, i);
-        }
-
-        LinearLayout g6 = addGroup(settingsTune, getString(R.string.group_expert), true);
-        addNoteRow(g6, getString(R.string.group_advanced_hint));
-        for (int i = 0; i < N; i++) {
-            if (SEEK_GROUP[i] == GRP_EXPERT) addSeekRow(g6, i);
-        }
+        showTuneMenu();
 
         rebuildSwatches();
         // 预览在提醒页（初始隐藏），宽度量为 0；延迟到切到该页时再刷新
         previewHost.post(this::refreshPreview);
+    }
+
+    private LinearLayout newTunePage() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setVisibility(View.GONE);
+        return body;
+    }
+
+    private void addTuneHeader(LinearLayout body, String title) {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        head.setPadding(0, dp(6), 0, dp(10));
+        head.setBackgroundResource(resolveSelectable());
+        head.setClickable(true);
+        head.setOnClickListener(v -> showTuneMenu());
+
+        TextView back = new TextView(this);
+        back.setText("‹ 返回");
+        back.setTextColor(getColor(R.color.brand));
+        back.setTextSize(TypedValue.COMPLEX_UNIT_PX,
+                getResources().getDimension(R.dimen.text_body));
+        back.setPadding(0, dp(10), dp(14), dp(10));
+        head.addView(back);
+
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextColor(getColor(R.color.text_main));
+        label.setTextSize(TypedValue.COMPLEX_UNIT_PX,
+                getResources().getDimension(R.dimen.text_body));
+        label.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.addView(label);
+        body.addView(head);
+    }
+
+    private void addTuneMenuRow(LinearLayout menu, String title, String desc, int pageIdx) {
+        View row = getLayoutInflater().inflate(R.layout.item_menu_row, menu, false);
+        ((TextView) row.findViewById(R.id.item_title)).setText(title);
+        ((TextView) row.findViewById(R.id.item_desc)).setText(desc);
+        row.setOnClickListener(v -> showTunePage(pageIdx));
+        menu.addView(row);
+    }
+
+    private void showTunePage(int idx) {
+        tunePageIndex = idx;
+        if (tuneMenu != null) tuneMenu.setVisibility(View.GONE);
+        for (int i = 0; i < tunePages.length; i++) {
+            if (tunePages[i] != null) {
+                tunePages[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
+            }
+        }
+    }
+
+    private void showTuneMenu() {
+        tunePageIndex = -1;
+        if (tuneMenu != null) tuneMenu.setVisibility(View.VISIBLE);
+        for (LinearLayout b : tunePages) {
+            if (b != null) b.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (currentPage == 2 && tunePageIndex >= 0) {
+            showTuneMenu();
+            return;
+        }
+        super.onBackPressed();
     }
 
     /** 悬浮条外观分组：文案、3 个预设、8 色色卡、真实屏幕试显。 */
@@ -811,6 +903,7 @@ public final class MainActivity extends Activity implements PostureService.UiLis
         cur[I_OV_ALPHA] = Math.round(prefs.getOverlayBgAlpha() * 100f / 255f);
         cur[I_OV_RADIUS] = prefs.getOverlayRadiusDp();
         cur[I_OV_TEXT_SP] = prefs.getOverlayTextSizeSp();
+        cur[I_OV_SCALE] = prefs.getOverlayScalePct();
 
         adjusting = true;
         for (int i = 0; i < N; i++) {
@@ -821,12 +914,9 @@ public final class MainActivity extends Activity implements PostureService.UiLis
         clampChain();   // 旧版本可能存过不满足联动关系的值，加载时统一收敛
     }
 
-    /** 4 条联动约束（沿用 v2 数学）：按依赖拓扑一次传播，被影响项瞬时回弹，不弹 Toast。 */
+    /** 剩余内部联动约束（退出角已不再受进入角限制）；被影响项瞬时回弹，不弹 Toast。 */
     private void clampChain() {
         double[] before = cur.clone();
-        if (cur[I_EXIT_DEG] >= cur[I_ENTER_DEG] - 10) {
-            cur[I_EXIT_DEG] = Math.max(0, cur[I_ENTER_DEG] - 10);
-        }
         if (cur[I_EXIT_HOLD] > cur[I_ENTER_HOLD]) cur[I_EXIT_HOLD] = cur[I_ENTER_HOLD];
         double cap = Math.max(300, cur[I_ENTER_HOLD] - 200);
         if (cur[I_STILL_OBSERVE] > cap) cur[I_STILL_OBSERVE] = cap;
@@ -863,6 +953,7 @@ public final class MainActivity extends Activity implements PostureService.UiLis
             case 15: return 60 + p;
             case 16: return p * 2;
             case 17: return 12 + p;
+            case 18: return 50 + p * 10;
             default: return 0;
         }
     }
@@ -888,6 +979,7 @@ public final class MainActivity extends Activity implements PostureService.UiLis
             case 15: p = (int) Math.round(v - 60); break;
             case 16: p = (int) Math.round(v / 2.0); break;
             case 17: p = (int) Math.round(v - 12); break;
+            case 18: p = (int) Math.round((v - 50) / 10.0); break;
             default: p = 0;
         }
         return Math.max(0, Math.min(SEEK_MAX_P[i], p));
@@ -911,7 +1003,7 @@ public final class MainActivity extends Activity implements PostureService.UiLis
                 return String.format(Locale.CHINA, "%.2f 秒", v / 1000.0);
             case 12:
                 return (int) Math.round(v) + " 分钟";
-            case 13: case 15:
+            case 13: case 15: case 18:
                 return (int) Math.round(v) + "%";
             default:
                 return String.valueOf((int) Math.round(v));
@@ -943,6 +1035,7 @@ public final class MainActivity extends Activity implements PostureService.UiLis
         prefs.setOverlayBgAlpha((int) Math.round(cur[I_OV_ALPHA] * 255 / 100.0));
         prefs.setOverlayRadiusDp((int) cur[I_OV_RADIUS]);
         prefs.setOverlayTextSizeSp((int) cur[I_OV_TEXT_SP]);
+        prefs.setOverlayScalePct((int) cur[I_OV_SCALE]);
     }
 
     // ---------- 动效 ----------
@@ -1046,7 +1139,7 @@ public final class MainActivity extends Activity implements PostureService.UiLis
     @Override
     public void onUpdate(double tiltDeg, String status, boolean monitoring) {
         runOnUiThread(() -> {
-            tvAngle.setText(String.format(Locale.CHINA, "%.1f°", tiltDeg));
+            tvAngle.setText(Math.round(tiltDeg) + "°");
             tvMonitor.setText(monitoring ? "● 正在监测" : "○ 未监测");
             tvStatus.setText(status);
             if (!status.equals(lastStatus)) {

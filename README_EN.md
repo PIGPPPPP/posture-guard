@@ -2,13 +2,13 @@
 
 > Lift yourself up, once a day.
 
-> ⚠️ **Platform note**: **Android only** at the moment. Development and testing were done on a **Xiaomi 17 running HyperOS**; there is **no iOS version**. Other Android brands can sideload the same APK, but the OEM-specific switches in the setup guide need to be located in that brand's own settings. iOS is unlikely to happen due to system restrictions.
+> ⚠️ **Platform note**: **Android only** at the moment. Development and testing were done on a **Xiaomi 17 running HyperOS** and a **vivo phone running OriginOS 6**; there is **no iOS version**. Other Android brands can sideload the same APK, but the OEM-specific switches in the setup guide need to be located in that brand's own settings. iOS is unlikely to happen due to system restrictions.
 
 A tiny "don't slouch" reminder for Android. No network, no uploads, no contacts or location access — it only uses the built-in gravity sensor to guess whether you are looking down, and gives you a gentle nudge when you are.
 
-**This project was hand-built from scratch with AI.** No company, no team, no business model — just an idea I wanted to exist, shared with you. Star it if it helps, or fork it and turn it into something you actually want.
+**This project was hand-built from scratch with AI.** No company, no team, no business model — just an idea I wanted to exist, shared with you. Star it if it helps, or fork it under the [noncommercial license](LICENSE) and turn it into something you actually want.
 
-[中文说明](README.md) · [Download APK](apk/posture-guard-v1.3.apk) · [Screenshots](#screenshots)
+[中文说明](README.md) · [Download APK v1.6](apk/posture-guard-v1.6.apk) · [Screenshots](#screenshots)
 
 ---
 
@@ -65,7 +65,7 @@ It uses the phone's orientation as a *proxy* for your posture. This is not medic
 
 ### 1. Install
 
-Download [apk/posture-guard-v1.3.apk](apk/posture-guard-v1.3.apk), copy it to your phone and install. Android 10+ (minSdk 29).
+Download [apk/posture-guard-v1.6.apk](apk/posture-guard-v1.6.apk), copy it to your phone and install. Android 10+ (minSdk 29).
 
 > This app is not on the Play Store — it is sideloaded. You may need to allow "install unknown apps" the first time.
 
@@ -148,9 +148,11 @@ So: **shared purely as an idea.** If you use it, modify it, or build something e
 - The author is not liable for any loss arising from use. Evaluate sideloading risks yourself.
 - Please don't operate your phone while driving, cycling or walking. This app is no substitute for good posture and regular breaks.
 
-## License
+## License & Attribution
 
-[MIT](LICENSE) — use it however you like, just keep the attribution.
+- Source and APK are licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) (SPDX: `PolyForm-Noncommercial-1.0.0`): **noncommercial use only**; commercial use is prohibited; redistributions must include the license and the `Required Notice:` line. This is a source-available license, not an OSI-approved open-source license.
+- When citing, reposting, redistributing or adapting the project (articles, videos, courses, etc.), you must credit: **PIGPPPPP / “抬举 (Posture Guard)” / link to the original repository**. See [NOTICE.md](NOTICE.md).
+- v1.3 and earlier were released under MIT; copies already obtained under MIT keep that grant. v1.4 and later are under the license above.
 
 ---
 

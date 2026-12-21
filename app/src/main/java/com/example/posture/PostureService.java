@@ -12,6 +12,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.hardware.camera2.CameraManager;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Handler;
@@ -20,6 +21,9 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /** 前台服务：传感器采集、姿态判定、提醒调度、屏幕状态联动。 */
 public final class PostureService extends Service
@@ -51,10 +55,13 @@ public final class PostureService extends Service
     private boolean isGravitySensor;
     private PowerManager powerManager;
     private KeyguardManager keyguardManager;
+    private CameraManager cameraManager;
     private Handler handler;
 
     private boolean listening;
     private boolean lowHead;
+    private boolean cameraInUse;
+    private final Set<String> busyCameras = new HashSet<>();
     private long lastRemindMs;
     private long lastUiPushMs;
 
@@ -78,6 +85,22 @@ public final class PostureService extends Service
             }
         }
     };
+
+    /** 相机被任意应用占用（拍照/录像）时回调；不需要 CAMERA 权限。 */
+    private final CameraManager.AvailabilityCallback cameraCallback =
+            new CameraManager.AvailabilityCallback() {
+                @Override
+                public void onCameraUnavailable(String cameraId) {
+                    busyCameras.add(cameraId);
+                    setCameraInUse(true);
+                }
+
+                @Override
+                public void onCameraAvailable(String cameraId) {
+                    busyCameras.remove(cameraId);
+                    setCameraInUse(!busyCameras.isEmpty());
+                }
+            };
 
     private final Runnable resumeRunnable = new Runnable() {
         @Override
@@ -117,7 +140,27 @@ public final class PostureService extends Service
             registerReceiver(screenReceiver, f);
         }
 
+        // 相机可用性监听：相机被占用期间不判定低头（无需 CAMERA 权限）
+        cameraManager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+        if (cameraManager != null) {
+            try {
+                cameraManager.registerAvailabilityCallback(cameraCallback, handler);
+            } catch (Exception e) {
+                Log.w(TAG, "相机可用性监听注册失败", e);
+            }
+        }
+
         evalMonitoring();
+    }
+
+    /** 相机被占用（打开相机拍照/录像）期间不判定低头，并立即撤掉已显示的提醒。 */
+    private void setCameraInUse(boolean inUse) {
+        if (cameraInUse == inUse) return;
+        cameraInUse = inUse;
+        detector.setExternalSuppressed(inUse);
+        if (inUse) clearLowHead();
+        notifyHelper.updateOngoing(ongoingText(listening), prefs.isPaused());
+        pushUi(true);
     }
 
     private void startAsForeground() {
@@ -171,6 +214,8 @@ public final class PostureService extends Service
         if (!prefs.isEnabled()) return "已关闭";
         if (prefs.isPaused()) return "已暂停";
         if (!listening) return "未监测（熄屏 / 锁屏）";
+        if (cameraInUse) return "拍照中 · 不提醒";
+        if (detector.isLyingDown()) return "躺姿 · 不提醒";
         if (detector.isFlatStill()) return "静置 · 平放";
         if (lowHead) return "低头中";
         if (detector.getState() == PostureDetector.State.ENTERING) return "疑似低头确认中";
@@ -197,6 +242,7 @@ public final class PostureService extends Service
         if (!prefs.isEnabled()) return "监测已关闭";
         if (prefs.isPaused()) return "已暂停，点「立即恢复」继续";
         if (!active) return "待机中（亮屏解锁后自动监测）";
+        if (cameraInUse) return "拍照中 · 暂不提醒";
         if (lowHead) return "检测到低头，请抬起手机";
         return "监测中 · 请把手机举到视线高度";
     }
@@ -383,6 +429,9 @@ public final class PostureService extends Service
     @Override
     public void onDestroy() {
         try { unregisterReceiver(screenReceiver); } catch (Exception ignored) { }
+        if (cameraManager != null) {
+            try { cameraManager.unregisterAvailabilityCallback(cameraCallback); } catch (Exception ignored) { }
+        }
         overlay.destroy();                      // 先 cancel 动画 + 同步 removeView，防窗口泄漏
         handler.removeCallbacksAndMessages(null);
         stopMonitoring();                       // 其 clearLowHead() 的 hide() 已幂等

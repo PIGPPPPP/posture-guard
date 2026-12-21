@@ -47,6 +47,7 @@ public final class Prefs {
     private static final String K_OVERLAY_ALPHA = "overlay_bg_alpha";
     private static final String K_OVERLAY_RADIUS = "overlay_radius_dp";
     private static final String K_OVERLAY_TEXT_SP = "overlay_text_size_sp";
+    private static final String K_OVERLAY_SCALE = "overlay_scale_pct";
 
     /** 与 app/build.gradle 的 versionCode 同步；升级版本时 +1，首屏提示条会自动重新出现。 */
     public static final int ACK_VERSION = 3;
@@ -97,6 +98,8 @@ public final class Prefs {
     public int getOverlayBgAlpha() { return sp.getInt(K_OVERLAY_ALPHA, 230); }
     public int getOverlayRadiusDp() { return sp.getInt(K_OVERLAY_RADIUS, 20); }
     public int getOverlayTextSizeSp() { return sp.getInt(K_OVERLAY_TEXT_SP, 15); }
+    /** 整条悬浮条的占屏缩放，100=原尺寸；同时放大内边距（高度）与字号。 */
+    public int getOverlayScalePct() { return sp.getInt(K_OVERLAY_SCALE, 100); }
 
     public long getPausedUntilWallMs() { return sp.getLong(K_PAUSED_UNTIL, 0); }
     public void setPausedUntilWallMs(long v) { sp.edit().putLong(K_PAUSED_UNTIL, v).apply(); }
@@ -141,14 +144,16 @@ public final class Prefs {
     public void setOverlayBgAlpha(int v) { sp.edit().putInt(K_OVERLAY_ALPHA, v).apply(); }
     public void setOverlayRadiusDp(int v) { sp.edit().putInt(K_OVERLAY_RADIUS, v).apply(); }
     public void setOverlayTextSizeSp(int v) { sp.edit().putInt(K_OVERLAY_TEXT_SP, v).apply(); }
+    public void setOverlayScalePct(int v) { sp.edit().putInt(K_OVERLAY_SCALE, v).apply(); }
 
     /** 生成供 PostureDetector 使用的配置对象。v2 未改动：新开关不属于算法参数。 */
     public PostureDetector.Config buildDetectorConfig() {
         PostureDetector.Config c = new PostureDetector.Config();
         double enter = getEnterDeg();
         double exit = getExitDeg();
-        if (exit >= enter) exit = enter - 10.0;
+        // 「抬到哪算改好了」不再和进入角联动，仅保证落在 0~90° 合法范围
         if (exit < 0) exit = 0;
+        if (exit > 90) exit = 90;
         c.enterDeg = enter;
         c.exitDeg = exit;
         c.enterHoldMs = getEnterHoldMs();

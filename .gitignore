@@ -9,7 +9,7 @@ build/
 app/build/
 tools/
 *.apk
-!apk/posture-guard-v1.3.apk   # 唯一例外：发布用的安装包
+!apk/*.apk   # 例外：apk/ 目录下用于发布的安装包
 
 # IDE / 系统
 .idea/
